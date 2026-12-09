@@ -1,0 +1,82 @@
+Design by Me, reviews by Claude, DeepSeek.
+
+This is a specific definition of Mind.
+Mind is a simple language that can write blog.
+
+Symbol:
+   L a text until `\n`, exclusive `\n`
+   U a URL until `\n`, exclusive `\n`
+   N a text until `\n`, exclusive `\n`,
+     at least one visible char includes
+   S(c) replace 1st char of `  ` into c
+
+[Each Content belongs to nearest Topic before]
+[Each Topic must have Contents]
+[First Line must be Topic]
+[Background is black]
+[Space Chars inside L and N are preserved]
+
+Topic:
+S(`#`)N a topic bold title, 1 line,
+        line wrap able,
+        which could click to expand or
+        collapse related Contents.
+        Collapsed: orange,
+        Expanded: bisque
+Content:
+S(` `)L a normal palegreen plain text,
+        1 line, line wrap able.
+
+S(`!`)L an important bold salmon plain text,
+        1 line, line wrap able.
+
+S(`>`)N
+S(`=`)U   a bold skyblue plain text N,
+          1 line, line wrap able,
+          whose linked url is U. 
+          those 2 lines are bound together.
+
+S(`$`)N
+S(`=`)U  N is alt text and title of image, 
+         display under U,center align, 
+         small, gray, 1 line, line wrap able.
+         U is url of image,
+         only shrinks to fit the width,
+         never enlarged,
+         1 line, like div do.
+         those 2 lines are bound together.
+
+S(`@`)N
+S(`|`)L
+S(`|`)L
+...
+S(`|`)L   N is the PL name,
+          display as burlywood, 1 line,
+          line wrap able.
+          all L in sequence 
+          is n lines (n >= 1) codes of N,
+          line wrap unable,
+          scrollable horizontally
+          inside its box,
+          which can be click to copy,
+          (copy includes `\n`)
+          will be syntax-colored if supported,
+          or display as monospace plum.
+          those lines are bound together.
+S(`.`)L
+S(`|`)L
+S(`|`)L
+...
+S(`|`)L   first L is K, line wrap able,
+          orange,
+          the rest n lines (n >= 1) is V,
+          each is line wrap able,
+          palegreen.
+          display as borderless table, 
+          align, separate by 
+          screen center line
+          from top to bottom,
+          1 left cell corresponds to
+          n right cell, like:
+          K  V
+          those lines are bound together.
