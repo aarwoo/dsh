@@ -1,1 +1,176 @@
+name: Unzip blog package & deploy Pages
 
+# 你只做一件事：把 zip 上传到仓库（任意位置都行）。
+# 解压逻辑全在本文件里，不依赖仓库中任何脚本。
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  unzip-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip packages, rebuild posts.json
+        run: |
+          python3 - << 'PY'
+          import json, os, re, shutil, sys, zipfile
+
+          ROOT = os.getcwd()
+          BLOG = os.path.join(ROOT, "blog")
+          POSTS = os.path.join(ROOT, "posts.json")
+          IMG = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".avif")
+          NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+          # 云端已有的仓库级文件：文章包里出现就整包拒绝（覆盖即事故）
+          BANNED = {"CNAME": "Pages 域名", "README": "仓库说明/规范",
+                    ".nojekyll": "Pages 开关", "index.html": "站点入口",
+                    "posts.json": "清单由本步骤生成"}
+          BANNED_DIRS = {"blog", "src", "tools", "bin", ".github", "spec", ".git"}
+
+          def die(msg):
+              print("ERROR: " + msg, file=sys.stderr)
+              sys.exit(1)
+
+          def parts_of(name):
+              rel = name.replace("\\", "/").lstrip("/")
+              if not rel or rel.startswith("__MACOSX/"):
+                  return None
+              p = [x for x in rel.split("/") if x not in ("", ".")]
+              if not p or any(x == ".." for x in p):
+                  return None
+              return p
+
+          def zips():
+              out = []
+              for dp, dn, fn in os.walk(ROOT):
+                  dn[:] = [d for d in dn if d not in (".git", "node_modules", ".github", "_site", "dist")]
+                  out += [os.path.join(dp, f) for f in fn if f.lower().endswith(".zip")]
+              return sorted(out)
+
+          def extract(zp):
+              base = os.path.basename(zp)
+              name = base[:-4]
+              if not NAME.match(name):
+                  die(f"{base}: 文件名只能含字母数字与 . _ -，且不能以符号开头（它就是永久链接）")
+              with zipfile.ZipFile(zp) as zf:
+                  items = [(p, i) for i in zf.infolist() if not i.is_dir()
+                           for p in [parts_of(i.filename)] if p]
+                  if not items:
+                      die(f"{base}: 里面没有文件")
+                  tops = {p[0] for p, _ in items}
+                  strip = 1 if len(tops) == 1 and all(len(p) > 1 for p, _ in items) else 0
+                  rels = [(p[strip:], i) for p, i in items]
+                  for rel, _ in rels:
+                      if rel[-1] in BANNED:
+                          die(f"{base}: 含仓库级文件 {rel[-1]}（{BANNED[rel[-1]]}）。文章包只放 index.mind / 图片 / meta.json")
+                      if rel[0] in BANNED_DIRS:
+                          die(f"{base}: 含仓库目录 {rel[0]}/。文章包只能是自己那一篇的内容")
+                  if not any(r[-1] == "index.mind" for r, _ in rels):
+                      die(f"{base}: 没有 index.mind（正文必须在包里，建议放最外层）")
+                  dest = os.path.join(BLOG, name)
+                  for rel, info in rels:
+                      t = os.path.join(dest, *rel)
+                      os.makedirs(os.path.dirname(t), exist_ok=True)
+                      with zf.open(info) as s, open(t, "wb") as d:
+                          shutil.copyfileobj(s, d)
+              print(f"  {base} → blog/{name}/（{len(rels)} 个文件）")
+
+          os.makedirs(BLOG, exist_ok=True)
+          found = zips()
+          if found:
+              print(f"发现 {len(found)} 个 zip")
+              for zp in found:
+                  extract(zp)
+                  os.remove(zp)
+                  print(f"  已删除 {os.path.basename(zp)}")
+          else:
+              print("没有 zip，跳过解压")
+
+          posts = []
+          for name in sorted(os.listdir(BLOG)):
+              d = os.path.join(BLOG, name)
+              if not os.path.isdir(d) or name.startswith("."):
+                  continue
+              if not os.path.isfile(os.path.join(d, "index.mind")):
+                  print(f"  warn: blog/{name}/ 缺 index.mind，跳过")
+                  continue
+              meta = {}
+              mp = os.path.join(d, "meta.json")
+              if os.path.isfile(mp):
+                  try:
+                      meta = json.load(open(mp, encoding="utf-8"))
+                      meta = meta if isinstance(meta, dict) else {}
+                  except Exception as e:
+                      print(f"  warn: blog/{name}/meta.json 解析失败（{e}）")
+              imgs = sorted(f for f in os.listdir(d) if f.lower().endswith(IMG))
+              e = {"name": name,
+                   "title": meta.get("title") or name,
+                   "date": meta.get("date") or "",
+                   "summary": meta.get("summary") or "",
+                   "cover": meta.get("cover") or (imgs[0] if imgs else "")}
+              if meta.get("tags"):
+                  e["tags"] = meta["tags"]
+              posts.append(e)
+          posts.sort(key=lambda p: (p["date"] or "", p["name"]), reverse=True)
+          new = json.dumps({"posts": posts}, ensure_ascii=False, indent=2) + "\n"
+          old = open(POSTS, encoding="utf-8").read() if os.path.isfile(POSTS) else ""
+          if new != old:
+              open(POSTS, "w", encoding="utf-8").write(new)
+              print(f"  posts.json 更新（{len(posts)} 篇）")
+          else:
+              print(f"  posts.json 无变化（{len(posts)} 篇）")
+          PY
+
+      - name: Commit extracted files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "chore: unzip blog package, rebuild posts.json [skip ci]"
+            git push
+          fi
+
+      - name: Stage site
+        run: |
+          set -e
+          mkdir -p _site
+          cp index.html _site/index.html
+          cp posts.json _site/
+          for f in README CNAME .nojekyll; do
+            if [ -e "$f" ]; then cp "$f" _site/; fi
+          done
+          cp -r blog _site/blog
+          test -f _site/index.html
+          find _site -type f | sort
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: unzip-and-build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
