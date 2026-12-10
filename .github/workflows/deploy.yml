@@ -1,7 +1,9 @@
-name: Unzip blog package and deploy Pages
+name: Unzip packages and deploy Pages
 
-# 你只做一件事：把 zip 上传到仓库（任意位置都行）。
-# 解压逻辑全在本文件里（heredoc），不依赖仓库中任何脚本。
+# 两种 zip 都认，上传后自动处理，你不需要手动解压：
+#   站点包（含 index.html）：解压到仓库根，替换播放器与清单
+#   文章包（含 index.mind）：解压到 blog/<zip 文件名>/
+# 处理完 zip 会被删掉；posts.json 每次从 blog/ 全量重建。
 
 on:
   push:
@@ -29,7 +31,6 @@ jobs:
           pwd
           python3 --version
           git status -sb
-          git remote -v
           ls -a
           echo "ref=${GITHUB_REF_NAME} sha=${GITHUB_SHA}"
 
@@ -44,10 +45,12 @@ jobs:
           IMG = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".avif")
           NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
-          BANNED = {"CNAME": "Pages 域名", "README": "仓库说明/规范",
-                    ".nojekyll": "Pages 开关", "index.html": "站点入口",
-                    "posts.json": "清单由本步骤生成"}
-          BANNED_DIRS = {"blog", "src", "tools", "bin", ".github", "spec", ".git"}
+          # 云端已有、任何包都不许带（覆盖即事故）
+          BANNED_CLOUD = {"CNAME": "Pages 域名", "README": "仓库说明/规范", ".nojekyll": "Pages 开关"}
+          # 文章包里额外禁止：站点文件与仓库结构
+          BANNED_ARTICLE = dict(BANNED_CLOUD)
+          BANNED_ARTICLE.update({"index.html": "站点入口", "posts.json": "清单由本步骤生成"})
+          BANNED_ARTICLE_DIRS = {"blog", "src", "tools", "bin", ".github", "spec", ".git"}
 
           def die(msg):
               print("ERROR: " + msg, file=sys.stderr)
@@ -69,40 +72,61 @@ jobs:
                   out += [os.path.join(dp, f) for f in fn if f.lower().endswith(".zip")]
               return sorted(out)
 
-          def extract(zp):
-              base = os.path.basename(zp)
-              name = base[:-4]
-              if not NAME.match(name):
-                  die(base + ": 文件名只能含字母数字与 . _ -，且不能以符号开头（它就是永久链接）")
+          def read_entries(zp):
               with zipfile.ZipFile(zp) as zf:
                   items = [(p, i) for i in zf.infolist() if not i.is_dir()
                            for p in [parts_of(i.filename)] if p]
                   if not items:
-                      die(base + ": 里面没有文件")
+                      die(os.path.basename(zp) + ": 里面没有文件")
                   tops = {p[0] for p, _ in items}
                   strip = 1 if len(tops) == 1 and all(len(p) > 1 for p, _ in items) else 0
-                  rels = [(p[strip:], i) for p, i in items]
-                  for rel, _ in rels:
-                      if rel[-1] in BANNED:
-                          die(base + ": 含仓库级文件 " + rel[-1] + "（" + BANNED[rel[-1]] + "）。文章包只放 index.mind / 图片 / meta.json")
-                      if rel[0] in BANNED_DIRS:
-                          die(base + ": 含仓库目录 " + rel[0] + "/。文章包只能是自己那一篇的内容")
-                  if not any(r[-1] == "index.mind" for r, _ in rels):
-                      die(base + ": 没有 index.mind（正文必须在包里，建议放最外层）")
-                  dest = os.path.join(BLOG, name)
+                  return [(p[strip:], i) for p, i in items]
+
+          def write_all(zp, rels, dest_of):
+              with zipfile.ZipFile(zp) as zf:
                   for rel, info in rels:
-                      t = os.path.join(dest, *rel)
+                      t = dest_of(rel)
                       os.makedirs(os.path.dirname(t), exist_ok=True)
                       with zf.open(info) as s, open(t, "wb") as d:
                           shutil.copyfileobj(s, d)
-              print("  " + base + " -> blog/" + name + "/ (" + str(len(rels)) + " files)")
+
+          def handle_site(zp, rels):
+              base = os.path.basename(zp)
+              names = {rel[-1] for rel, _ in rels}
+              for rel, _ in rels:
+                  if rel[-1] in BANNED_CLOUD:
+                      die(base + ": 站点包含云端已有文件 " + rel[-1] + "（" + BANNED_CLOUD[rel[-1]] + "）")
+              if "index.html" not in names:
+                  die(base + ": 判为站点包却没有 index.html")
+              write_all(zp, rels, lambda rel: os.path.join(ROOT, *rel))
+              print("  " + base + " -> 站点包，解压到仓库根（" + str(len(rels)) + " 个文件）")
+
+          def handle_article(zp, rels):
+              base = os.path.basename(zp)
+              name = base[:-4]
+              if not NAME.match(name):
+                  die(base + ": 文件名只能含字母数字与 . _ -，且不能以符号开头（它就是永久链接）")
+              for rel, _ in rels:
+                  if rel[-1] in BANNED_ARTICLE:
+                      die(base + ": 文章包含 " + rel[-1] + "（" + BANNED_ARTICLE[rel[-1]] + "）。文章包只放 index.mind / 图片 / meta.json")
+                  if rel[0] in BANNED_ARTICLE_DIRS:
+                      die(base + ": 文章包含仓库目录 " + rel[0] + "/。文章包只能是自己那一篇的内容")
+              if not any(r[-1] == "index.mind" for r, _ in rels):
+                  die(base + ": 没有 index.mind，也没有 index.html——既不是文章包也不是站点包")
+              dest = os.path.join(BLOG, name)
+              write_all(zp, rels, lambda rel: os.path.join(dest, *rel))
+              print("  " + base + " -> 文章包，blog/" + name + "/（" + str(len(rels)) + " 个文件）")
 
           os.makedirs(BLOG, exist_ok=True)
           found = zips()
           if found:
               print("found %d zip" % len(found))
               for zp in found:
-                  extract(zp)
+                  rels = read_entries(zp)
+                  if any(r[-1] == "index.html" for r, _ in rels):
+                      handle_site(zp, rels)
+                  else:
+                      handle_article(zp, rels)
                   os.remove(zp)
                   print("  removed " + os.path.basename(zp))
           else:
@@ -153,7 +177,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "no changes to commit"
           else
-            git commit -m "chore: unzip blog package, rebuild posts.json [skip ci]"
+            git commit -m "chore: unzip package, rebuild posts.json [skip ci]"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
 
@@ -162,7 +186,7 @@ jobs:
           set -e
           for f in index.html posts.json blog; do
             if [ ! -e "$f" ]; then
-              echo "::error::仓库根缺少 $f —— 先把 aarwoo-dsh-blog.zip 解压到仓库根（index.html + posts.json + blog/）"
+              echo "::error::仓库根缺少 $f —— 先上传 aarwoo-dsh-blog.zip（站点包），Action 会自动解压"
               exit 1
             fi
           done
