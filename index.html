@@ -1,1 +1,563 @@
-<h1>Hello World</h1>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mind</title>
+<meta name="generator" content="bin/assemble.mjs —— 勿手改本文件">
+<style>
+/* ── 第 16 行：Background is black ── */
+html, body { margin: 0; padding: 0; background: black; }
+body {
+  color: palegreen;
+  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+#page { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 6rem; }
+
+/* ── Topic（第 20–25 行）：bold title, 1 line, line wrap able,
+       click 展开/折叠，Collapsed: orange, Expanded: bisque ── */
+.topic {
+  display: block;                    /* 1 line */
+  white-space: normal;               /* line wrap able */
+  font-weight: 700;                  /* bold title */
+  line-height: 1.4;
+  margin: 1.6rem 0 .55rem;
+  cursor: pointer;
+  user-select: none;
+}
+.topic[data-open="false"] { color: orange; }   /* Collapsed: orange */
+.topic[data-open="true"]  { color: bisque; }   /* Expanded: bisque  */
+.topic-body[data-open="false"] { display: none; }
+
+/* ── 普通正文（第 27–28 行）：palegreen plain text, 1 line, line wrap able ── */
+.line {
+  display: block;                    /* 1 line */
+  white-space: normal;               /* line wrap able */
+  color: palegreen;
+  margin: 0;
+}
+
+/* ── 重要（第 30–31 行）：bold salmon, 1 line, line wrap able ── */
+.line.important { color: salmon; font-weight: 700; }
+
+/* ── 链接（第 33–37 行）：bold skyblue, 1 line, line wrap able ── */
+.line.link { color: skyblue; font-weight: 700; }
+.line.link a { color: inherit; text-decoration: none; }  /* 第 34 行只说 plain text，没授权下划线 */
+
+/* ── 图片（第 39–47 行）：N 在图下方，居中、小号、灰色、1 行、可换行；
+       U 只缩不放；1 line, like div do ── */
+.figure {
+  display: block;                    /* 第 46 行 1 line, like div do：块级，占满一整行 */
+  width: auto;                       /* 占一行，不收缩（fit-content 会违反第 46 行） */
+  white-space: normal;
+  margin: .7rem 0;
+}
+.figure img {
+  display: block;
+  margin: 0 auto;                    /* 第 41 行 center align 管排布：图在这一行里居中 */
+  max-width: 100%;                   /* 第 44 行 only shrinks to fit the width */
+  width: auto; height: auto;         /* 第 45 行 never enlarged */
+}
+.figure .alt {
+  display: block;
+  white-space: normal;               /* 1 line, line wrap able */
+  color: gray;                       /* gray */
+  font-size: .8rem;                  /* small */
+  text-align: center;                /* 第 41 行 center align 只属于 N */
+  margin-top: .3rem;                 /* display under U */
+}
+
+/* ── 代码（第 49–65 行）：N 是 PL 名，burlywood，1 行，可换行；
+       代码 line wrap unable，框内横向滚动，点击复制 ── */
+.code { display: block; margin: .7rem 0; }
+.code .pl {
+  display: block;
+  white-space: normal;               /* 1 line, line wrap able */
+  color: burlywood;                  /* burlywood */
+  margin-bottom: .2rem;
+}
+.code pre {
+  margin: 0;
+  padding: 0;
+  color: plum;                       /* or display as monospace plum */
+  font: 13px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  white-space: pre;                  /* line wrap unable */
+  overflow-x: auto;                  /* scrollable horizontally inside its box */
+  cursor: copy;
+}
+.code pre:active { background: #151515; }
+/* 具体色值规范未定，这里是自选；规范只要求 colored if supported */
+.code pre .k { color: #7fb3ff; }
+.code pre .s { color: #9fd89f; }
+.code pre .c { color: #6b6b6b; font-style: italic; }
+.code pre .n { color: #d9b38c; }
+
+/* ── 表格（第 66–82 行）：无边框，左列 orange，右列 palegreen，都以屏幕中线分左右；
+       K 可换行，V 每行可换行；1 左格对应 n 右格 ── */
+.tbl {
+  display: grid;
+  grid-template-columns: 50% 50%;    /* separate by screen center line */
+  align-items: start;                /* align */
+  margin: .7rem 0 0;
+  border: 0;                         /* borderless table */
+}
+/* 多个 K/V 组靠同一条中轴线在视觉上拼成一张表：
+   相邻的 .tbl 之间不留垂直空隙，否则"表"会被切断 */
+.tbl + .tbl { margin-top: 0; }
+.topic-body > .tbl:last-child { margin-bottom: .7rem; }
+.tbl .k { color: orange;    white-space: normal; padding: .12rem .6rem .12rem 0; }
+.tbl .v { color: palegreen; white-space: normal; padding: .12rem 0; }
+
+/* 解析失败时的提示（fail-fast，最多一条） */
+#error {
+  display: none;
+  margin: 0; padding: 1rem 1.25rem;
+  color: #ff9b9b; font: 13px/1.5 ui-monospace, Consolas, monospace;
+  white-space: pre-wrap;
+}
+#error.show { display: block; }
+</style>
+</head>
+<body>
+<!-- 内容由 player-boot.js 按 #/<name> 取 blog/<name>/index.mind 渲染 -->
+<main id="page"></main>
+<pre id="error"></pre>
+
+<script id="mind-engine">
+(function (global) {
+  'use strict';
+
+  var CELL = 2;                       // 第 11 行：S(c) 替换 2 字符标记格里第 1 个字符
+  var MARKERS = '# !>$=@|.'.split('');
+
+  // 第 10 行：N 至少包含 1 个可见字符。
+  // 可见 = 既不是空白，也不是控制字符（U+0000–U+001F、U+007F、U+0080–U+009F）。
+  function hasVisible(s) {
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i);
+      if (c < 0x20 || c === 0x7f || (c >= 0x80 && c <= 0x9f)) continue;
+      if (/\s/.test(s.charAt(i))) continue;
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * 解析。任何违例立即停止，返回 { topics, error }。
+   * 依据：README 第 7–17 行（Symbol 与五条方括号约束）与第 19–82 行（七种节点）。
+   */
+  function parse(src) {
+    // src 可以是字符串，也可以直接是「行数组」（mind.js 返回的就是行数组）
+    var lines = Array.isArray(src)
+      ? src.map(function (s) { return String(s).replace(/\r\n?/g, '\n'); })
+      : String(src).replace(/\r\n?/g, '\n').split('\n');
+    // 末尾那个 \n 会产生一个空段，那是文件结束的产物，不是"空行"
+    if (lines.length && lines[lines.length - 1] === '') lines.pop();
+
+    var topics = [];
+    var topic = null;
+    var pending = null;
+    var at = 0;
+
+    function fail(msg) { return { topics: topics, error: '第 ' + (at + 1) + ' 行：' + msg }; }
+    function failRaw(msg) { return { topics: topics, error: msg }; }
+    function needTopic() {
+      if (!topic) return fail('内容出现在任何 Topic 之前（第 15 行：First Line must be Topic）');
+      return null;
+    }
+    function closePending() {
+      if (!pending) return null;
+      var p = pending; pending = null;
+      if (p.kind === 'code' || p.kind === 'table') {
+        if (p.lines.length === 0) {
+          return fail((p.kind === 'code' ? '@ 代码块' : '. 表格') + ' 后面必须至少有 1 行 |（第 57、72 行：n >= 1）');
+        }
+        p.owner.children.push(p.node);
+      } else {
+        return fail((p.kind === 'link' ? '> 链接文字' : '$ 图片') + ' 后面必须紧跟一行 = URL（第 37、47 行：those 2 lines are bound together）');
+      }
+      return null;
+    }
+
+    // 第 15 行：First Line must be Topic —— 就是第 1 行，前面不允许有任何东西
+    if (lines.length === 0) return failRaw('空文件（第 15 行：First Line must be Topic）');
+    if (lines[0].charAt(0) !== '#') {
+      at = 0; return fail('首行必须是 Topic（第 15 行：First Line must be Topic）');
+    }
+
+    for (var i = 0; i < lines.length; i++) {
+      at = i;
+      var raw = lines[i];
+
+      // 空行即违规
+      if (raw === '') return fail('空行');
+
+      if (raw.length < CELL) return fail('行长度 ' + raw.length + '，凑不满 2 字符标记格');
+
+      var c = raw.charAt(0);
+      if (raw.charAt(1) !== ' ') {
+        return fail('标记格第 2 个字符必须是空格，实际是 ' + JSON.stringify(raw.charAt(1)));
+      }
+      if (MARKERS.indexOf(c) < 0) {
+        return fail('未知标记 ' + JSON.stringify(c) + '（合法标记：' + MARKERS.join(' ') + '）');
+      }
+      var body = raw.slice(CELL);
+
+      // ---- 块/配对的续行 ----
+      if (c === '|' || c === '=') {
+        if (!pending) return fail('孤立的 ' + c + '（前面没有 ' + (c === '=' ? '> 或 $' : '@ 或 .') + '）');
+        if (c === '=' && (pending.kind === 'link' || pending.kind === 'image')) {
+          if (!pending.owner) return fail('内容出现在任何 Topic 之前（第 15 行）');
+          pending.node.url = body;          // U：到 \n 为止，不含 \n
+          pending.owner.children.push(pending.node);
+          pending = null;
+          continue;
+        }
+        if (c === '|' && (pending.kind === 'code' || pending.kind === 'table')) {
+          pending.lines.push(body);
+          continue;
+        }
+        return fail(c + ' 与前面的 ' + pending.kind + ' 不匹配');
+      }
+
+      // ---- 新节点：先收尾上一个 pending ----
+      var e0 = closePending(); if (e0) return e0;
+
+      if (c === '#') {
+        if (!hasVisible(body)) return fail('Topic 的 N 至少要有 1 个可见字符（第 10 行）');
+        topic = { title: body, children: [], line: i + 1 };
+        topics.push(topic);
+        continue;
+      }
+
+      var e1 = needTopic(); if (e1) return e1;
+
+      if (c === ' ') {
+        topic.children.push({ type: 'text', text: body });
+      } else if (c === '!') {
+        topic.children.push({ type: 'important', text: body });
+      } else if (c === '>') {
+        if (!hasVisible(body)) return fail('链接文字的 N 至少要有 1 个可见字符（第 10 行）');
+        pending = { kind: 'link', owner: topic, node: { type: 'link', text: body, url: '' } };
+      } else if (c === '$') {
+        if (!hasVisible(body)) return fail('图片的 N 至少要有 1 个可见字符（第 10 行）');
+        pending = { kind: 'image', owner: topic, node: { type: 'image', text: body, url: '' } };
+      } else if (c === '@') {
+        if (!hasVisible(body)) return fail('PL 名的 N 至少要有 1 个可见字符（第 10 行）');
+        pending = { kind: 'code', owner: topic, node: { type: 'code', pl: body, lines: [] }, lines: null };
+        pending.lines = pending.node.lines;
+      } else if (c === '.') {
+        // K 是 L：第 7 行没给 L 设下限，空 K 合法，不许自己加限制
+        pending = { kind: 'table', owner: topic, node: { type: 'table', k: body, vs: [] }, lines: null };
+        pending.lines = pending.node.vs;
+      }
+    }
+
+    at = lines.length;
+    var e2 = closePending(); if (e2) return e2;
+
+    // 第 14 行：Each Topic must have Contents
+    for (var k = 0; k < topics.length; k++) {
+      if (topics[k].children.length === 0) {
+        at = topics[k].line - 1;
+        return fail('这个 Topic 没有任何 Content（第 14 行：Each Topic must have Contents）');
+      }
+    }
+    return { topics: topics, error: null };
+  }
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  // 语法着色：认不出语言就保持 plum（第 63 行：will be syntax-colored if supported, or display as monospace plum）
+  var LANGS = [/^(js|javascript|ts|typescript|mjs)$/i, /^(py|python)$/i,
+               /^(c|cpp|c\+\+|h|java|cs)$/i, /^(sh|bash|shell|powershell|ps1)$/i];
+  var CW = /^(js|javascript|ts|typescript|mjs|c|cpp|c\+\+|h|java|cs)$/i;
+  function langOf(pl) {
+    for (var i = 0; i < LANGS.length; i++) if (LANGS[i].test(pl)) return i;
+    return null;
+  }
+  var KW = ("const let var function return if else for while class import export def print console " +
+            "new await async try except lambda in is not and or None True False void int char bool").split(" ");
+  function paint(line, lang) {
+    if (lang === null) return esc(line);
+    var cstart = (lang === 1 || lang === 3) ? '#' : '//';
+    var out = '', i = 0, n = line.length;
+    function span(cls, s) { return '<span class="' + cls + '">' + esc(s) + '</span>'; }
+    while (i < n) {
+      if (line.substr(i, cstart.length) === cstart) { out += span('c', line.slice(i)); break; }
+      var ch = line.charAt(i);
+      if (ch === '"' || ch === "'" || ch === '`') {
+        var j = i + 1;
+        while (j < n && line.charAt(j) !== ch) { if (line.charAt(j) === '\\') j++; j++; }
+        j = Math.min(j + 1, n);
+        out += span('s', line.slice(i, j)); i = j; continue;
+      }
+      var m = /^[0-9]+(?:\.[0-9]+)?/.exec(line.slice(i));
+      if (m) { out += span('n', m[0]); i += m[0].length; continue; }
+      var w = /^[A-Za-z_$][A-Za-z0-9_$]*/.exec(line.slice(i));
+      if (w) { out += KW.indexOf(w[0]) >= 0 ? span('k', w[0]) : w[0]; i += w[0].length; continue; }
+      out += esc(ch); i++;
+    }
+    return out;
+  }
+
+  function render(ast) {
+    var out = [];
+    for (var i = 0; i < ast.topics.length; i++) {
+      var t = ast.topics[i];
+      // 初始状态：折叠（orange）
+      out.push('<h2 class="topic" data-open="false" role="button" tabindex="0">' + esc(t.title) + '</h2>');
+      out.push('<div class="topic-body" data-open="false">');
+      for (var j = 0; j < t.children.length; j++) {
+        if (t.children[j].type === 'table') {
+          var run = [];
+          while (j < t.children.length && t.children[j].type === 'table') run.push(t.children[j++]);
+          j--;
+          out.push(tables(run));
+          continue;
+        }
+        out.push(node(t.children[j]));
+      }
+      out.push('</div>');
+    }
+    return out.join('');
+  }
+
+  // 连续的 . 组属于同一张表：并进一个 grid、行号接续，左右才落在同一条中轴线上
+  function tables(run) {
+    var out = ['<div class="tbl">'], r = 1;
+    for (var g = 0; g < run.length; g++) {
+      var tg = run[g];
+      out.push('<div class="k" style="grid-column:1;grid-row:' + r + '/span ' + tg.vs.length + '">' +
+               esc(tg.k) + '</div>');
+      for (var v = 0; v < tg.vs.length; v++) {
+        out.push('<div class="v" style="grid-column:2;grid-row:' + (r + v) + '">' + esc(tg.vs[v]) + '</div>');
+      }
+      r += tg.vs.length;
+    }
+    out.push('</div>');
+    return out.join('');
+  }
+
+  function node(n) {
+    switch (n.type) {
+      case 'text':
+        return '<div class="line">' + esc(n.text) + '</div>';
+      case 'important':
+        return '<div class="line important">' + esc(n.text) + '</div>';
+      case 'link':
+        return '<div class="line link"><a href="' + esc(n.url) + '" target="_blank" rel="noreferrer">' +
+               esc(n.text) + '</a></div>';
+      case 'image':
+        return '<figure class="figure"><img src="' + esc(n.url) + '" alt="' + esc(n.text) +
+               '" title="' + esc(n.text) + '"><figcaption class="alt">' + esc(n.text) + '</figcaption></figure>';
+      case 'code':
+        var lang = langOf(n.pl), bufs = [];
+        for (var i = 0; i < n.lines.length; i++) bufs.push(paint(n.lines[i], lang));
+        return '<div class="code"><span class="pl">' + esc(n.pl) + '</span><pre>' +
+               bufs.join('\n') + '</pre></div>';
+      case 'table':
+        return tables([n]);
+      default:
+        return '';
+    }
+  }
+
+  function toggle(el) {
+    var open = el.getAttribute('data-open') === 'true' ? 'false' : 'true';
+    el.setAttribute('data-open', open);
+    var body = el.nextElementSibling;
+    if (body && body.classList.contains('topic-body')) body.setAttribute('data-open', open);
+  }
+
+  function showError(msg) {
+    var box = document.getElementById('error');
+    box.textContent = msg;
+    box.className = 'show';
+  }
+
+  function boot() {
+    var page = document.getElementById('page');
+    if (typeof mind !== 'function') {
+      showError('没有找到 mind()：内联引擎没有执行（检查 <script id="mind-engine"> 是否被截断）');
+      return;
+    }
+    var ast = parse(mind());
+    if (ast.error) { showError(ast.error); return; }
+    page.innerHTML = render(ast);
+    // 调试用：?open=1 时全部展开，方便截图核对布局（不影响默认行为）
+    if (/[?&]open=1/.test(location.search)) {
+      var els = page.querySelectorAll('.topic, .topic-body');
+      for (var i = 0; i < els.length; i++) els[i].setAttribute('data-open', 'true');
+    }
+    if (/[?&]measure=1/.test(location.search)) {
+      var pre = document.createElement('pre'); pre.id = 'measure';
+      var cells = page.querySelectorAll('.tbl .k, .tbl .v'), rows = [];
+      for (var q = 0; q < cells.length; q++) {
+        var r = cells[q].getBoundingClientRect();
+        rows.push({ c: cells[q].className, top: Math.round(r.top), left: Math.round(r.left),
+                    w: Math.round(r.width), h: Math.round(r.height),
+                    txt: cells[q].textContent.slice(0, 8) });
+      }
+      pre.textContent = 'MEASURE' + JSON.stringify(rows);
+      document.body.appendChild(pre);
+    }
+
+    page.addEventListener('click', function (ev) {
+      var t = ev.target.closest ? ev.target.closest('.topic') : null;
+      if (t && page.contains(t)) { toggle(t); return; }
+      var pre = ev.target.closest ? ev.target.closest('.code pre') : null;
+      if (pre) {
+        var s = pre.innerText;
+        if (s.charAt(s.length - 1) !== '\n') s += '\n';
+        if (navigator.clipboard) navigator.clipboard.writeText(s);
+      }
+    });
+  }
+
+  global.Mind = { parse: parse, render: render, hasVisible: hasVisible, boot: boot };
+  // 自动 boot 由 player-boot.js 接管
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script id="player-boot">/*
+    播放器外壳：清单 → 正文 → 解析 → 渲染。
+    引擎（parse/render）在 assemble 时从 src/index.html 原样搬过来，这里只负责取数据与路由。
+
+    约定：
+      posts.json             {"posts":[{name,title,date,summary,cover}]}
+      blog/<name>/index.mind 正文
+      blog/<name>/*          图片等资料；正文里写相对文件名，按 blog/<name>/ 解析
+    路由： #/<name>           无 hash = 列表
+*/
+(function (global) {
+  'use strict';
+
+  var BASE = 'blog/';
+  var LIST_CSS = [
+    '#list{max-width:46rem;margin:0 auto;padding:2rem 1.25rem 6rem;font-family:var(--mono,Consolas,monospace)}',
+    '#list .post{display:block;padding:.7rem 0;border-bottom:1px solid #222;text-decoration:none;color:inherit}',
+    '#list .post:hover .t{color:bisque}',
+    '#list .t{color:palegreen;font-weight:700}',
+    '#list .d{color:gray;font-size:.8rem;margin-left:.6rem}',
+    '#list .s{color:#9ab;font-size:.9rem;margin-top:.2rem}',
+    '#list .cover{max-width:100%;max-height:9rem;display:block;margin-top:.5rem;border-radius:.2rem}',
+    '#list .empty{color:gray}',
+    '#list .hint{color:#556;font-size:.8rem;margin-top:2rem}',
+    '#back{position:fixed;left:1rem;top:.6rem;color:bisque;font-size:.85rem;text-decoration:none;z-index:9}',
+    '#back:hover{color:orange}',
+  ].join('\n');
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  function injectStyle() {
+    var st = document.createElement('style');
+    st.textContent = LIST_CSS;
+    document.head.appendChild(st);
+  }
+
+  function showError(msg) {
+    var box = document.getElementById('error');
+    if (!box) { console.error(msg); return; }
+    box.textContent = msg;
+    box.className = 'show';
+  }
+
+  function getJSON(url) {
+    return fetch(url, { cache: 'no-cache' }).then(function (r) {
+      if (!r.ok) throw new Error(url + ' → HTTP ' + r.status);
+      return r.json();
+    });
+  }
+
+  function getText(url) {
+    return fetch(url, { cache: 'no-cache' }).then(function (r) {
+      if (!r.ok) throw new Error(url + ' → HTTP ' + r.status);
+      return r.text();
+    });
+  }
+
+  /* 正文里的图片用相对文件名；只给"没有协议、不是绝对路径、不是 data:"的补基准 */
+  function resolveImages(ast, base) {
+    (function walk(nodes) {
+      for (var i = 0; i < nodes.length; i++) {
+        var n = nodes[i];
+        if (n.type === 'image' && !/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(n.url)) n.url = base + n.url;
+        if (n.children) walk(n.children);
+      }
+    })(ast.topics);
+    return ast;
+  }
+
+  function renderList(posts) {
+    var page = document.getElementById('page');
+    if (!posts.length) {
+      page.innerHTML = '<div id="list"><div class="empty">blog/ 里还没有文章。</div>' +
+        '<div class="hint">上传一个 zip，Action 会自动解压并生成本清单。</div></div>';
+      return;
+    }
+    var out = ['<div id="list">'];
+    for (var i = 0; i < posts.length; i++) {
+      var p = posts[i];
+      out.push('<a class="post" href="#/' + encodeURIComponent(p.name) + '">');
+      out.push('<div><span class="t">' + esc(p.title || p.name) + '</span>' +
+        (p.date ? '<span class="d">' + esc(p.date) + '</span>' : '') + '</div>');
+      if (p.summary) out.push('<div class="s">' + esc(p.summary) + '</div>');
+      if (p.cover) out.push('<img class="cover" src="' + esc(BASE + p.name + '/' + p.cover) + '" alt="">');
+      out.push('</a>');
+    }
+    out.push('</div>');
+    page.innerHTML = out.join('');
+  }
+
+  function renderPost(name) {
+    var page = document.getElementById('page');
+    page.innerHTML = '<div id="list"><div class="empty">载入 ' + esc(name) + ' …</div></div>';
+    var dir = BASE + name + '/';
+    return getText(dir + 'index.mind').then(function (text) {
+      var lines = text.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n');
+      var ast = global.Mind.parse(lines);
+      if (ast.error) { showError(ast.error); return; }
+      resolveImages(ast, dir);
+      page.innerHTML = global.Mind.render(ast);
+      var back = document.createElement('a');
+      back.id = 'back'; back.href = '#'; back.textContent = '‹ 全部文章';
+      document.body.appendChild(back);
+      if (/[?&]open=1/.test(location.search)) {
+        var els = page.querySelectorAll('.topic, .topic-body');
+        for (var i = 0; i < els.length; i++) els[i].setAttribute('data-open', 'true');
+      }
+    });
+  }
+
+  function route() {
+    injectStyle();
+    if (document.getElementById('back')) {
+      var b = document.getElementById('back');
+      b.parentNode.removeChild(b);
+    }
+    var m = /^#\/(.+)$/.exec(location.hash);
+    if (m) return renderPost(decodeURIComponent(m[1]));
+    return getJSON('posts.json').then(function (j) {
+      renderList(j.posts || []);
+    }).catch(function (e) {
+      var page = document.getElementById('page');
+      page.innerHTML = '<div id="list"><div class="empty">读不到 posts.json：' + esc(e.message) + '</div>' +
+        '<div class="hint">本地预览要起 http 服务（file:// 下 fetch 会被拦）。</div></div>';
+    });
+  }
+
+  global.addEventListener('hashchange', route);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', route);
+  else route();
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+</body>
+</html>

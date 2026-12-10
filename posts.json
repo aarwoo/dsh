@@ -1,0 +1,11 @@
+{
+  "posts": [
+    {
+      "name": "mind",
+      "title": "Mind 的标记格",
+      "date": "2026-12-09",
+      "summary": "一个只用来写博客的极简语言：七种节点、两字符标记格、压缩规范。",
+      "cover": "figure.png"
+    }
+  ]
+}
